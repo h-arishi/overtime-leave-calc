@@ -611,18 +611,18 @@
                 <p class="section-desc">歩合給部分の割増賃金は、歩合給総額 &divide; 総労働時間で算出した単価に、<strong>割増率の上乗せ分のみ</strong>（0.25、0.35等）を乗じて計算します（労基法施行規則19条1項6号）。</p>
                 <div class="form-grid">
                     <div class="form-group">
-                        <label for="commissionAmount">当月の歩合給総額（円）</label>
+                        <label for="commissionAmount">賃金算定期間の歩合給総額（円）</label>
                         <input type="text" id="commissionAmount" class="comma-input" placeholder="例: 100,000" inputmode="numeric">
                     </div>
                     <div class="form-group" id="commissionTotalHoursGroup">
-                        <label for="commissionTotalHours">当月の総労働時間</label>
+                        <label for="commissionTotalHours">賃金算定期間の総労働時間</label>
                         <input type="number" id="commissionTotalHours" placeholder="例: 180" step="0.25" min="0">
                         <span class="hint">所定＋残業等すべての労働時間の合計</span>
                     </div>
-                    <div class="form-group" id="commissionWorkDaysGroup" style="display: none;">
-                        <label for="commissionWorkDays">歩合給計算期間の総労働日数（日）</label>
-                        <input type="number" id="commissionWorkDays" placeholder="例: 22" min="1" max="31">
-                        <span class="hint">通常の賃金方式での有給賃金算出に使用</span>
+                    <div class="form-group" id="commissionAvgDayHoursGroup" style="display: none;">
+                        <label for="commissionAvgDayHours">1日平均所定労働時間</label>
+                        <input type="number" id="commissionAvgDayHours" placeholder="例: 8" step="0.25" value="8" min="1" max="24">
+                        <span class="hint">施行規則25条に基づく有給賃金算出に使用</span>
                     </div>
                 </div>
             </div>
@@ -934,10 +934,10 @@
     function updateCommissionFieldsVisibility() {
         var checked = document.getElementById('hasCommission').checked;
         if (!checked) return;
-        // 残業代タブ: 総労働時間を表示、有給タブ: 総労働日数を表示
-        document.getElementById('commissionTotalHoursGroup').style.display =
-            (currentTab === 'overtime') ? '' : 'none';
-        document.getElementById('commissionWorkDaysGroup').style.display =
+        // 総労働時間: 両タブで表示
+        document.getElementById('commissionTotalHoursGroup').style.display = '';
+        // 1日平均所定労働時間: 有給タブのみ表示（施行規則25条の計算に使用）
+        document.getElementById('commissionAvgDayHoursGroup').style.display =
             (currentTab === 'paidleave') ? '' : 'none';
     }
 
@@ -1181,16 +1181,22 @@
         var type = document.getElementById('wageType').value;
         var hasCommission = document.getElementById('hasCommission').checked;
 
-        // 歩合給の日額計算
+        // 歩合給の日額計算（施行規則25条）
+        // 歩合給日額 = (歩合給総額 ÷ 総労働時間数) × 1日平均所定労働時間数
         var commissionDaily = 0;
         var commissionAmount = 0;
-        var commissionWorkDays = 0;
+        var commissionTotalHours = 0;
+        var commissionAvgDayHours = 0;
+        var commissionHourlyUnit = 0;
         if (hasCommission) {
             commissionAmount = parseNum('commissionAmount');
-            commissionWorkDays = parseFloat2('commissionWorkDays');
+            commissionTotalHours = parseFloat2('commissionTotalHours');
+            commissionAvgDayHours = parseFloat2('commissionAvgDayHours');
             if (!commissionAmount) { alert('歩合給総額を入力してください。'); return null; }
-            if (commissionWorkDays <= 0) { alert('歩合給計算期間の総労働日数を入力してください。'); return null; }
-            commissionDaily = commissionAmount / commissionWorkDays;
+            if (commissionTotalHours <= 0) { alert('賃金算定期間の総労働時間を入力してください。'); return null; }
+            if (commissionAvgDayHours <= 0) { alert('1日平均所定労働時間を入力してください。'); return null; }
+            commissionHourlyUnit = commissionAmount / commissionTotalHours;
+            commissionDaily = commissionHourlyUnit * commissionAvgDayHours;
         }
 
         var result = null;
@@ -1234,7 +1240,9 @@
             result.hasCommission = true;
             result.commissionDaily = commissionDaily;
             result.commissionAmount = commissionAmount;
-            result.commissionWorkDays = commissionWorkDays;
+            result.commissionTotalHours = commissionTotalHours;
+            result.commissionAvgDayHours = commissionAvgDayHours;
+            result.commissionHourlyUnit = commissionHourlyUnit;
         }
 
         return result;
@@ -1357,8 +1365,9 @@
         var commissionDaily = 0;
         if (hasCommission) {
             var ca = parseNum('commissionAmount');
-            var cwd = parseFloat2('commissionWorkDays');
-            if (ca && cwd > 0) commissionDaily = ca / cwd;
+            var cth = parseFloat2('commissionTotalHours');
+            var cadh = parseFloat2('commissionAvgDayHours');
+            if (ca && cth > 0 && cadh > 0) commissionDaily = (ca / cth) * cadh;
         }
         if (type === 'monthly') {
             var monthly = parseNum('monthlyWage');
@@ -1528,6 +1537,7 @@
 
         // サマリーカード
         var cardsEl = document.getElementById('summaryCards');
+        cardsEl.style.gridTemplateColumns = 'repeat(3, 1fr)';
         cardsEl.innerHTML =
             '<div class="summary-card">' +
                 '<div class="label">1日あたり金額</div>' +
@@ -1558,9 +1568,12 @@
             html += detailRow('計算式（固定給）', r.selected.formula);
             html += detailRow('固定給日額', formatYen2(r.selected.fixedDaily));
             if (r.selected.hasCommission) {
+                html += sectionRow('歩合給部分（施行規則25条）');
                 html += detailRow('歩合給総額', formatYen(r.selected.commissionAmount));
-                html += detailRow('総労働日数', r.selected.commissionWorkDays + '日');
-                html += detailRow('計算式（歩合給）', formatYen(r.selected.commissionAmount) + ' ÷ ' + r.selected.commissionWorkDays + '日');
+                html += detailRow('総労働時間数', r.selected.commissionTotalHours + ' 時間');
+                html += detailRow('歩合給の時間単価', formatYen2(r.selected.commissionHourlyUnit));
+                html += detailRow('1日平均所定労働時間', r.selected.commissionAvgDayHours + ' 時間');
+                html += detailRow('計算式', formatYen2(r.selected.commissionHourlyUnit) + ' × ' + r.selected.commissionAvgDayHours + '時間');
                 html += detailRow('歩合給日額', formatYen2(r.selected.commissionDaily));
             }
             html += detailRow('1日あたり金額', formatYen2(r.selected.dailyAmount));
@@ -1602,13 +1615,19 @@
         detail.innerHTML = html;
 
         // 注意事項
-        document.getElementById('resultNote').innerHTML =
+        var plNoteHtml =
             '<strong>注意事項：</strong><br>' +
             '・有給休暇中の賃金の計算方法は就業規則等で定めておく必要があります（労基法39条9項）。<br>' +
             '・「標準報酬日額」方式を採用する場合は、労使協定の締結が必要です。<br>' +
-            '・「平均賃金」の算定期間に、業務上負傷・疾病の療養期間、産前産後休業期間、使用者の責による休業期間、育児・介護休業期間、試用期間がある場合は、その日数と賃金を控除して計算します。<br>' +
+            '・「平均賃金」の算定期間に、業務上負傷・疾病の療養期間、産前産後休業期間、使用者の責による休業期間、育児・介護休業期間、試用期間がある場合は、その日数と賃金を控除して計算します。<br>';
+        if (r.selected && r.selected.hasCommission) {
+            plNoteHtml += '・歩合給部分の通常の賃金は「賃金総額 ÷ 総労働時間数 × 1日平均所定労働時間数」で算出します（労基法施行規則25条）。<br>';
+            plNoteHtml += '・「平均賃金」方式の場合、歩合給を含む賃金総額を入力してください。固定給＋歩合給の場合、最低保障額は歩合給部分のみ「総額÷実労働日数×60%」で算出し固定給部分と合算する方法もあります。<br>';
+        }
+        plNoteHtml +=
             '・半日単位・時間単位の有給休暇については、労使協定や就業規則の定めに従ってください。<br>' +
             '・本ツールの計算結果は参考値です。実際の適用については社会保険労務士等の専門家にご確認ください。';
+        document.getElementById('resultNote').innerHTML = plNoteHtml;
 
         document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
     }
