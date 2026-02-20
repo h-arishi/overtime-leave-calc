@@ -383,7 +383,7 @@
 
         @media (max-width: 600px) {
             .summary-cards {
-                grid-template-columns: 1fr;
+                grid-template-columns: 1fr !important;
             }
         }
 
@@ -594,6 +594,35 @@
                         <label for="dailyHoursPerDay">1日の所定労働時間</label>
                         <input type="number" id="dailyHoursPerDay" placeholder="例: 8" step="0.25" value="8" min="1" max="24">
                         <span class="hint">時間単位（例: 7.5）</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 歩合給トグル -->
+            <div style="margin-top: 16px; padding: 12px; background: var(--bg); border-radius: 8px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="hasCommission" onchange="toggleCommission()" style="width:18px; height:18px; accent-color: var(--primary);">
+                    <span style="font-weight: 600; font-size: 0.9rem;">歩合給（出来高払）あり</span>
+                </label>
+            </div>
+
+            <!-- 歩合給入力フィールド -->
+            <div id="commissionFields" style="display: none; margin-top: 12px; padding: 16px; background: var(--bg); border-radius: 8px; border-left: 3px solid var(--primary);">
+                <p class="section-desc">歩合給部分の割増賃金は、歩合給総額 &divide; 総労働時間で算出した単価に、<strong>割増率の上乗せ分のみ</strong>（0.25、0.35等）を乗じて計算します（労基法施行規則19条1項6号）。</p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="commissionAmount">当月の歩合給総額（円）</label>
+                        <input type="text" id="commissionAmount" class="comma-input" placeholder="例: 100,000" inputmode="numeric">
+                    </div>
+                    <div class="form-group" id="commissionTotalHoursGroup">
+                        <label for="commissionTotalHours">当月の総労働時間</label>
+                        <input type="number" id="commissionTotalHours" placeholder="例: 180" step="0.25" min="0">
+                        <span class="hint">所定＋残業等すべての労働時間の合計</span>
+                    </div>
+                    <div class="form-group" id="commissionWorkDaysGroup" style="display: none;">
+                        <label for="commissionWorkDays">歩合給計算期間の総労働日数（日）</label>
+                        <input type="number" id="commissionWorkDays" placeholder="例: 22" min="1" max="31">
+                        <span class="hint">通常の賃金方式での有給賃金算出に使用</span>
                     </div>
                 </div>
             </div>
@@ -883,9 +912,33 @@
         // 除外手当カードの表示制御
         updateExclusionVisibility();
 
+        // 歩合給フィールドの表示制御
+        updateCommissionFieldsVisibility();
+
         // 結果を非表示
         document.getElementById('results').style.display = 'none';
         lastResult = null;
+    }
+
+    // ============================================================
+    // UI制御: 歩合給トグル
+    // ============================================================
+    function toggleCommission() {
+        var checked = document.getElementById('hasCommission').checked;
+        document.getElementById('commissionFields').style.display = checked ? '' : 'none';
+        if (checked) {
+            updateCommissionFieldsVisibility();
+        }
+    }
+
+    function updateCommissionFieldsVisibility() {
+        var checked = document.getElementById('hasCommission').checked;
+        if (!checked) return;
+        // 残業代タブ: 総労働時間を表示、有給タブ: 総労働日数を表示
+        document.getElementById('commissionTotalHoursGroup').style.display =
+            (currentTab === 'overtime') ? '' : 'none';
+        document.getElementById('commissionWorkDaysGroup').style.display =
+            (currentTab === 'paidleave') ? '' : 'none';
     }
 
     // ============================================================
@@ -1042,8 +1095,9 @@
     // ============================================================
     function calcOvertimePay() {
         var type = document.getElementById('wageType').value;
+        var hasCommission = document.getElementById('hasCommission').checked;
 
-        // バリデーション
+        // バリデーション: 固定給部分
         if (type === 'monthly') {
             if (!parseNum('monthlyWage')) { alert('月給を入力してください。'); return null; }
             if (parseFloat2('annualDays') <= 0) { alert('年間所定労働日数を入力してください。'); return null; }
@@ -1058,23 +1112,41 @@
         var baseRate = calcHourlyRate();
         if (baseRate <= 0) { alert('基礎時給を算出できません。入力内容を確認してください。'); return null; }
 
+        // バリデーション: 歩合給部分
+        var commissionRate = 0;
+        var commissionAmount = 0;
+        var commissionTotalHours = 0;
+        if (hasCommission) {
+            commissionAmount = parseNum('commissionAmount');
+            commissionTotalHours = parseFloat2('commissionTotalHours');
+            if (!commissionAmount) { alert('歩合給総額を入力してください。'); return null; }
+            if (commissionTotalHours <= 0) { alert('当月の総労働時間を入力してください。'); return null; }
+            commissionRate = commissionAmount / commissionTotalHours;
+        }
+
         // 各区分を計算
         var items = [];
-        var totalPay = 0;
+        var totalFixedPay = 0;
+        var totalCommissionPay = 0;
         var totalHours = 0;
         var hasAny = false;
 
         OVERTIME_CATEGORIES.forEach(function(cat) {
             var hours = parseFloat2(cat.id);
             if (hours > 0) {
-                var pay = baseRate * cat.rate * hours;
+                var fixedPay = baseRate * cat.rate * hours;
+                var commPay = hasCommission ? commissionRate * (cat.rate - 1.0) * hours : 0;
                 items.push({
                     label: cat.label,
                     rate: cat.rate,
+                    premiumRate: cat.rate - 1.0,
                     hours: hours,
-                    pay: pay
+                    fixedPay: fixedPay,
+                    commissionPay: commPay,
+                    pay: fixedPay + commPay
                 });
-                totalPay += pay;
+                totalFixedPay += fixedPay;
+                totalCommissionPay += commPay;
                 totalHours += hours;
                 hasAny = true;
             }
@@ -1088,10 +1160,16 @@
         return {
             wageType: type,
             baseRate: baseRate,
+            hasCommission: hasCommission,
+            commissionAmount: commissionAmount,
+            commissionTotalHours: commissionTotalHours,
+            commissionRate: commissionRate,
             exclusionTotal: (type === 'monthly') ? getExclusionTotal() : 0,
             exclusionDetails: (type === 'monthly') ? getExclusionDetails() : [],
             items: items,
-            totalPay: totalPay,
+            totalFixedPay: totalFixedPay,
+            totalCommissionPay: totalCommissionPay,
+            totalPay: totalFixedPay + totalCommissionPay,
             totalHours: totalHours
         };
     }
@@ -1101,42 +1179,65 @@
     // ============================================================
     function calcNormalWage() {
         var type = document.getElementById('wageType').value;
+        var hasCommission = document.getElementById('hasCommission').checked;
+
+        // 歩合給の日額計算
+        var commissionDaily = 0;
+        var commissionAmount = 0;
+        var commissionWorkDays = 0;
+        if (hasCommission) {
+            commissionAmount = parseNum('commissionAmount');
+            commissionWorkDays = parseFloat2('commissionWorkDays');
+            if (!commissionAmount) { alert('歩合給総額を入力してください。'); return null; }
+            if (commissionWorkDays <= 0) { alert('歩合給計算期間の総労働日数を入力してください。'); return null; }
+            commissionDaily = commissionAmount / commissionWorkDays;
+        }
+
+        var result = null;
 
         if (type === 'monthly') {
             var monthly = parseNum('monthlyWage');
             var days = parseFloat2('normalMonthlyDays');
             if (!monthly) { alert('月給を入力してください。'); return null; }
             if (days <= 0) { alert('月の所定労働日数を入力してください。'); return null; }
-            return {
-                dailyAmount: monthly / days,
+            var fixedDaily = monthly / days;
+            result = {
+                fixedDaily: fixedDaily,
+                dailyAmount: fixedDaily + commissionDaily,
                 formula: formatYen(monthly) + ' ÷ ' + days + '日',
                 detail: '月給 ÷ 月所定労働日数'
             };
-        }
-
-        if (type === 'hourly') {
+        } else if (type === 'hourly') {
             var hourly = parseNum('hourlyWage');
             var dayHours = parseFloat2('normalDayHours');
             if (!hourly) { alert('時給を入力してください。'); return null; }
             if (dayHours <= 0) { alert('その日の所定労働時間を入力してください。'); return null; }
-            return {
-                dailyAmount: hourly * dayHours,
+            var fixedDaily = hourly * dayHours;
+            result = {
+                fixedDaily: fixedDaily,
+                dailyAmount: fixedDaily + commissionDaily,
                 formula: formatYen(hourly) + ' × ' + dayHours + '時間',
                 detail: '時給 × その日の所定労働時間'
             };
-        }
-
-        if (type === 'daily') {
+        } else if (type === 'daily') {
             var daily = parseNum('dailyWage');
             if (!daily) { alert('日給を入力してください。'); return null; }
-            return {
-                dailyAmount: daily,
+            result = {
+                fixedDaily: daily,
+                dailyAmount: daily + commissionDaily,
                 formula: formatYen(daily),
                 detail: '日給がそのまま1日分'
             };
         }
 
-        return null;
+        if (result && hasCommission) {
+            result.hasCommission = true;
+            result.commissionDaily = commissionDaily;
+            result.commissionAmount = commissionAmount;
+            result.commissionWorkDays = commissionWorkDays;
+        }
+
+        return result;
     }
 
     // ============================================================
@@ -1252,22 +1353,29 @@
     // ============================================================
     function calcNormalWageQuiet() {
         var type = document.getElementById('wageType').value;
+        var hasCommission = document.getElementById('hasCommission').checked;
+        var commissionDaily = 0;
+        if (hasCommission) {
+            var ca = parseNum('commissionAmount');
+            var cwd = parseFloat2('commissionWorkDays');
+            if (ca && cwd > 0) commissionDaily = ca / cwd;
+        }
         if (type === 'monthly') {
             var monthly = parseNum('monthlyWage');
             var days = parseFloat2('normalMonthlyDays');
             if (!monthly || days <= 0) return null;
-            return { dailyAmount: monthly / days };
+            return { dailyAmount: monthly / days + commissionDaily };
         }
         if (type === 'hourly') {
             var hourly = parseNum('hourlyWage');
             var dayHours = parseFloat2('normalDayHours');
             if (!hourly || dayHours <= 0) return null;
-            return { dailyAmount: hourly * dayHours };
+            return { dailyAmount: hourly * dayHours + commissionDaily };
         }
         if (type === 'daily') {
             var daily = parseNum('dailyWage');
             if (!daily) return null;
-            return { dailyAmount: daily };
+            return { dailyAmount: daily + commissionDaily };
         }
         return null;
     }
@@ -1297,11 +1405,19 @@
 
         // サマリーカード
         var cardsEl = document.getElementById('summaryCards');
-        cardsEl.innerHTML =
+        var summaryHtml =
             '<div class="summary-card">' +
-                '<div class="label">基礎時給</div>' +
+                '<div class="label">基礎時給（固定給）</div>' +
                 '<div class="value">' + formatYen2(r.baseRate) + '</div>' +
-            '</div>' +
+            '</div>';
+        if (r.hasCommission) {
+            summaryHtml +=
+                '<div class="summary-card">' +
+                    '<div class="label">歩合給単価</div>' +
+                    '<div class="value">' + formatYen2(r.commissionRate) + '</div>' +
+                '</div>';
+        }
+        summaryHtml +=
             '<div class="summary-card">' +
                 '<div class="label">残業時間合計</div>' +
                 '<div class="value">' + r.totalHours + '時間</div>' +
@@ -1310,6 +1426,10 @@
                 '<div class="label">残業代合計</div>' +
                 '<div class="value">' + formatYen(r.totalPay) + '</div>' +
             '</div>';
+        cardsEl.innerHTML = summaryHtml;
+
+        // サマリーカードのgridを調整（歩合給ありの場合は4列）
+        cardsEl.style.gridTemplateColumns = r.hasCommission ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)';
 
         // 明細テーブル
         var detail = document.getElementById('resultDetail');
@@ -1318,9 +1438,9 @@
             '</tr></thead><tbody>';
 
         // 基礎時給の算出過程
-        html += sectionRow('基礎時給の算出');
+        html += sectionRow('固定給の基礎時給');
         var typeLabel = { monthly: '月給制', hourly: '時給制', daily: '日給制' }[r.wageType];
-        html += detailRow('賃金形態', typeLabel);
+        html += detailRow('賃金形態', typeLabel + (r.hasCommission ? '＋歩合給' : ''));
 
         if (r.wageType === 'monthly') {
             var monthly = parseNum('monthlyWage');
@@ -1346,16 +1466,35 @@
             html += detailRow('1日の所定労働時間', hours + ' 時間');
             html += detailRow('計算式', formatYen(daily) + ' ÷ ' + hours + '時間');
         }
-        html += detailRow('基礎時給', formatYen2(r.baseRate));
+        html += detailRow('基礎時給（固定給）', formatYen2(r.baseRate));
+
+        // 歩合給の単価
+        if (r.hasCommission) {
+            html += sectionRow('歩合給の単価');
+            html += detailRow('当月の歩合給総額', formatYen(r.commissionAmount));
+            html += detailRow('当月の総労働時間', r.commissionTotalHours + ' 時間');
+            html += detailRow('計算式', formatYen(r.commissionAmount) + ' ÷ ' + r.commissionTotalHours + '時間');
+            html += detailRow('歩合給単価', formatYen2(r.commissionRate));
+        }
 
         // 割増賃金の明細
         html += sectionRow('割増賃金の明細');
         r.items.forEach(function(item) {
+            var formula = formatYen2(r.baseRate) + ' × ' + item.rate + ' × ' + item.hours + 'h = ' + formatYen(item.fixedPay);
+            if (r.hasCommission) {
+                formula += '<br>' + formatYen2(r.commissionRate) + ' × ' + item.premiumRate.toFixed(2) + ' × ' + item.hours + 'h = ' + formatYen(item.commissionPay);
+            }
             html += '<tr>' +
-                '<td>' + item.label + '<br><span style="font-size:0.8rem;color:var(--text-light);">' +
-                formatYen2(r.baseRate) + ' × ' + item.rate + ' × ' + item.hours + 'h</span></td>' +
+                '<td>' + item.label +
+                '<br><span style="font-size:0.8rem;color:var(--text-light);">' + formula + '</span></td>' +
                 '<td>' + formatYen(item.pay) + '</td></tr>';
         });
+
+        // 歩合給の内訳表示
+        if (r.hasCommission) {
+            html += detailRow('　うち固定給分', formatYen(r.totalFixedPay));
+            html += detailRow('　うち歩合給分', formatYen(r.totalCommissionPay));
+        }
 
         // 合計
         html += '<tr class="total"><td>残業代合計（' + r.totalHours + '時間）</td><td>' + formatYen(r.totalPay) + '</td></tr>';
@@ -1364,12 +1503,16 @@
         detail.innerHTML = html;
 
         // 注意事項
-        document.getElementById('resultNote').innerHTML =
+        var noteHtml =
             '<strong>注意事項：</strong><br>' +
             '・割増率は労働基準法第37条に基づく法定最低率です。就業規則等でこれを上回る率が定められている場合はそちらが適用されます。<br>' +
             '・月60時間超の割増率（50%）は、2023年4月より中小企業にも適用されています。<br>' +
-            '・法定休日労働には時間外労働の概念が適用されないため、休日労働が8時間を超えても割増率は1.35のままです（深夜に及ぶ場合は1.60）。<br>' +
-            '・本ツールの計算結果は参考値です。実際の適用については管轄の労働基準監督署にご確認ください。';
+            '・法定休日労働には時間外労働の概念が適用されないため、休日労働が8時間を超えても割増率は1.35のままです（深夜に及ぶ場合は1.60）。<br>';
+        if (r.hasCommission) {
+            noteHtml += '・歩合給部分の割増賃金は、歩合給総額を総労働時間で除した金額に割増率の上乗せ分のみ（例: 時間外0.25）を乗じます（労基法施行規則19条1項6号）。<br>';
+        }
+        noteHtml += '・本ツールの計算結果は参考値です。実際の適用については管轄の労働基準監督署にご確認ください。';
+        document.getElementById('resultNote').innerHTML = noteHtml;
 
         document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
     }
@@ -1412,7 +1555,14 @@
 
         if (r.method === 'normal') {
             html += detailRow('計算方法', r.selected.detail);
-            html += detailRow('計算式', r.selected.formula);
+            html += detailRow('計算式（固定給）', r.selected.formula);
+            html += detailRow('固定給日額', formatYen2(r.selected.fixedDaily));
+            if (r.selected.hasCommission) {
+                html += detailRow('歩合給総額', formatYen(r.selected.commissionAmount));
+                html += detailRow('総労働日数', r.selected.commissionWorkDays + '日');
+                html += detailRow('計算式（歩合給）', formatYen(r.selected.commissionAmount) + ' ÷ ' + r.selected.commissionWorkDays + '日');
+                html += detailRow('歩合給日額', formatYen2(r.selected.commissionDaily));
+            }
             html += detailRow('1日あたり金額', formatYen2(r.selected.dailyAmount));
         } else if (r.method === 'average') {
             var s = r.selected;
@@ -1489,18 +1639,33 @@
             var r = lastResult.data;
             var typeLabel = { monthly: '月給制', hourly: '時給制', daily: '日給制' }[r.wageType];
             rows.push(['計算種別', '残業代計算']);
-            rows.push(['賃金形態', typeLabel]);
-            rows.push(['基礎時給', formatYen2(r.baseRate)]);
+            rows.push(['賃金形態', typeLabel + (r.hasCommission ? '＋歩合給' : '')]);
+            rows.push(['基礎時給（固定給）', formatYen2(r.baseRate)]);
+            if (r.hasCommission) {
+                rows.push(['歩合給総額', formatYen(r.commissionAmount)]);
+                rows.push(['総労働時間', r.commissionTotalHours + '時間']);
+                rows.push(['歩合給単価', formatYen2(r.commissionRate)]);
+            }
             if (r.exclusionTotal > 0) {
                 rows.push(['除外手当合計', formatYen(r.exclusionTotal)]);
             }
             rows.push(['']);
             rows.push(['--- 割増賃金明細 ---', '']);
             r.items.forEach(function(item) {
-                rows.push([item.label + '（×' + item.rate + ' / ' + item.hours + 'h）', formatYen(item.pay)]);
+                var desc = item.label + '（×' + item.rate + ' / ' + item.hours + 'h）';
+                if (r.hasCommission) {
+                    rows.push([desc + ' 固定給分', formatYen(item.fixedPay)]);
+                    rows.push([desc + ' 歩合給分（×' + item.premiumRate.toFixed(2) + '）', formatYen(item.commissionPay)]);
+                } else {
+                    rows.push([desc, formatYen(item.pay)]);
+                }
             });
             rows.push(['']);
             rows.push(['残業時間合計', r.totalHours + '時間']);
+            if (r.hasCommission) {
+                rows.push(['固定給分合計', formatYen(r.totalFixedPay)]);
+                rows.push(['歩合給分合計', formatYen(r.totalCommissionPay)]);
+            }
             rows.push(['残業代合計', formatYen(r.totalPay)]);
 
         } else if (lastResult.type === 'paidleave') {
