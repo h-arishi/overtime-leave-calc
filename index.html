@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>残業代・有給休暇賃金 計算ツール</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-light: #dbeafe;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --success: #16a34a;
+            --success-light: #dcfce7;
+            --warning: #d97706;
+            --warning-light: #fef3c7;
+            --danger: #dc2626;
+            --danger-light: #fee2e2;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            padding: 30px 0 20px;
+        }
+
+        header h1 {
+            font-size: 1.6rem;
+            color: var(--text);
+            margin-bottom: 6px;
+        }
+
+        header p {
+            color: var(--text-light);
+            font-size: 0.9rem;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+
+        .card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--primary-light);
+            color: var(--primary);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        @media (max-width: 600px) {
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-light);
+            margin-bottom: 4px;
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 1rem;
+            color: var(--text);
+            background: var(--card);
+            transition: border-color 0.2s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .form-group .hint {
+            font-size: 0.75rem;
+            color: var(--text-light);
+            margin-top: 2px;
+        }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.05rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-top: 8px;
+        }
+
+        .btn:hover {
+            background: #1d4ed8;
+        }
+
+        .btn:active {
+            background: #1e40af;
+        }
+
+        /* タブ */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 20px;
+            background: var(--border);
+            border-radius: 10px;
+            padding: 4px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: transparent;
+            color: var(--text-light);
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background: var(--card);
+            color: var(--primary);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        .tab-btn:hover:not(.active) {
+            color: var(--text);
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* 賃金形態セクション */
+        .wage-section {
+            display: none;
+        }
+
+        .wage-section.active {
+            display: block;
+        }
+
+        .section-desc {
+            font-size: 0.85rem;
+            color: var(--text-light);
+            margin-bottom: 12px;
+        }
+
+        /* 除外手当リスト */
+        .exclusion-list {
+            list-style: none;
+        }
+
+        .exclusion-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .exclusion-item:last-child {
+            border-bottom: none;
+        }
+
+        .exclusion-item input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            accent-color: var(--primary);
+        }
+
+        .exclusion-item .excl-label {
+            flex: 1;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        .exclusion-item .excl-amount {
+            width: 140px;
+            padding: 6px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            text-align: right;
+            background: var(--card);
+            transition: border-color 0.2s;
+        }
+
+        .exclusion-item .excl-amount:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .exclusion-item .excl-amount:disabled {
+            background: var(--bg);
+            color: var(--text-light);
+        }
+
+        .exclusion-total {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            margin-top: 8px;
+            border-top: 2px solid var(--primary-light);
+            font-weight: 600;
+        }
+
+        /* 残業時間入力テーブル */
+        .overtime-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+
+        .overtime-table th,
+        .overtime-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .overtime-table th {
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-light);
+            font-size: 0.8rem;
+            background: var(--bg);
+        }
+
+        .overtime-table td:nth-child(2) {
+            text-align: center;
+            font-weight: 600;
+            color: var(--primary);
+            white-space: nowrap;
+        }
+
+        .overtime-table td:nth-child(3) {
+            width: 140px;
+        }
+
+        .overtime-table input {
+            width: 100%;
+            padding: 6px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            text-align: right;
+            background: var(--card);
+            transition: border-color 0.2s;
+        }
+
+        .overtime-table input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        /* 有給方式選択 */
+        .method-selector {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .method-option {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 16px;
+            background: var(--bg);
+            border-radius: 8px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: border-color 0.2s;
+        }
+
+        .method-option:has(input:checked) {
+            border-color: var(--primary);
+            background: var(--primary-light);
+        }
+
+        .method-option input[type="radio"] {
+            width: 18px;
+            height: 18px;
+            accent-color: var(--primary);
+        }
+
+        .method-option .method-label {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .method-option .method-desc {
+            font-size: 0.75rem;
+            color: var(--text-light);
+        }
+
+        .method-fields {
+            display: none;
+            margin-top: 12px;
+            padding: 16px;
+            background: var(--bg);
+            border-radius: 8px;
+            border-left: 3px solid var(--primary);
+        }
+
+        .method-fields.active {
+            display: block;
+        }
+
+        /* 結果 */
+        #results {
+            display: none;
+        }
+
+        .result-summary {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .summary-cards {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .summary-cards {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .summary-card {
+            background: var(--bg);
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .summary-card .label {
+            font-size: 0.8rem;
+            color: var(--text-light);
+            margin-bottom: 4px;
+        }
+
+        .summary-card .value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .summary-card.highlight {
+            background: var(--primary-light);
+        }
+
+        .summary-card.highlight .value {
+            color: var(--primary);
+        }
+
+        .result-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+
+        .result-table th,
+        .result-table td {
+            padding: 10px 12px;
+            text-align: right;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .result-table th {
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-light);
+            font-size: 0.8rem;
+            background: var(--bg);
+        }
+
+        .result-table td:first-child {
+            text-align: left;
+        }
+
+        .result-table tr.total {
+            font-weight: 700;
+            font-size: 1rem;
+            background: var(--primary-light);
+        }
+
+        .result-table tr.total td {
+            border-bottom: 2px solid var(--primary);
+        }
+
+        .result-table tr.section-header td {
+            background: var(--bg);
+            font-weight: 600;
+            color: var(--primary);
+            font-size: 0.85rem;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--primary-light);
+        }
+
+        /* 有給比較テーブル */
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            margin-bottom: 16px;
+        }
+
+        .comparison-table th,
+        .comparison-table td {
+            padding: 12px;
+            text-align: center;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .comparison-table th {
+            font-weight: 600;
+            color: var(--text-light);
+            font-size: 0.8rem;
+            background: var(--bg);
+        }
+
+        .comparison-table td.selected {
+            background: var(--primary-light);
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .comparison-table .method-name {
+            text-align: left;
+            font-weight: 600;
+        }
+
+        .note {
+            background: var(--warning-light);
+            border-radius: 8px;
+            padding: 12px 16px;
+            font-size: 0.8rem;
+            color: var(--warning);
+            margin-top: 16px;
+            line-height: 1.7;
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: var(--text-light);
+            font-size: 0.75rem;
+        }
+
+        @media print {
+            body { background: #fff; font-size: 12pt; }
+            .no-print { display: none !important; }
+            .btn { display: none !important; }
+            .card { border: 1px solid #ccc; box-shadow: none; break-inside: avoid; }
+            #results { display: block !important; }
+            header { padding: 10px 0; }
+            footer { display: none; }
+            .result-table, .comparison-table { font-size: 10pt; }
+            .note { break-inside: avoid; }
+            .tabs { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>残業代・有給休暇賃金 計算ツール</h1>
+            <p>労働基準法に基づく残業代（割増賃金）と有給休暇時の賃金を計算します</p>
+        </header>
+
+        <!-- タブ切替 -->
+        <div class="tabs no-print">
+            <button class="tab-btn active" onclick="switchTab('overtime')">残業代計算</button>
+            <button class="tab-btn" onclick="switchTab('paidleave')">有給休暇賃金</button>
+        </div>
+
+        <!-- 共通: 基本情報カード -->
+        <div class="card no-print">
+            <h2>基本情報</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="wageType">賃金形態</label>
+                    <select id="wageType" onchange="switchWageType()">
+                        <option value="monthly" selected>月給制</option>
+                        <option value="hourly">時給制</option>
+                        <option value="daily">日給制</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 月給制 -->
+            <div id="wageMonthly" class="wage-section active" style="margin-top: 16px;">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="monthlyWage">月給（円）</label>
+                        <input type="text" id="monthlyWage" class="comma-input" placeholder="例: 250,000" inputmode="numeric">
+                        <span class="hint">諸手当を含む総支給額（除外手当差引前）</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="annualDays">年間所定労働日数（日）</label>
+                        <input type="number" id="annualDays" placeholder="例: 250" value="250" min="1" max="366">
+                    </div>
+                    <div class="form-group">
+                        <label for="hoursPerDay">1日の所定労働時間</label>
+                        <input type="number" id="hoursPerDay" placeholder="例: 8" step="0.25" value="8" min="1" max="24">
+                        <span class="hint">時間単位（例: 7.5）</span>
+                    </div>
+                    <div class="form-group">
+                        <label>月平均所定労働時間</label>
+                        <input type="text" id="monthlyAvgHours" readonly style="background: var(--bg); color: var(--text-light);">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 時給制 -->
+            <div id="wageHourly" class="wage-section" style="margin-top: 16px;">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="hourlyWage">時給（円）</label>
+                        <input type="text" id="hourlyWage" class="comma-input" placeholder="例: 1,500" inputmode="numeric">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 日給制 -->
+            <div id="wageDaily" class="wage-section" style="margin-top: 16px;">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="dailyWage">日給（円）</label>
+                        <input type="text" id="dailyWage" class="comma-input" placeholder="例: 12,000" inputmode="numeric">
+                    </div>
+                    <div class="form-group">
+                        <label for="dailyHoursPerDay">1日の所定労働時間</label>
+                        <input type="number" id="dailyHoursPerDay" placeholder="例: 8" step="0.25" value="8" min="1" max="24">
+                        <span class="hint">時間単位（例: 7.5）</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 残業代タブ: 除外手当カード -->
+        <div class="card no-print tab-overtime" id="exclusionCard" style="display: none;">
+            <h2>除外手当（労基法37条5項）</h2>
+            <p class="section-desc">割増賃金の基礎から除外される手当にチェックを入れ、金額を入力してください。月給制の場合のみ適用されます。</p>
+            <ul class="exclusion-list" id="exclusionList"></ul>
+            <div class="exclusion-total">
+                <span>除外手当合計</span>
+                <span id="exclusionTotal">0円</span>
+            </div>
+        </div>
+
+        <!-- 残業代タブ: 残業時間入力 -->
+        <div class="tab-content active" id="tabOvertime">
+            <div class="card no-print">
+                <h2>残業時間入力</h2>
+                <p class="section-desc">各区分の残業時間を入力してください。該当しない区分は空欄のままで構いません。</p>
+                <table class="overtime-table">
+                    <thead>
+                        <tr>
+                            <th>区分</th>
+                            <th>割増率</th>
+                            <th>時間数</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>時間外労働（月60h以内）</td>
+                            <td>&times;1.25</td>
+                            <td><input type="number" id="otHours1" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                        <tr>
+                            <td>深夜労働（22時〜5時・単独）</td>
+                            <td>&times;1.25</td>
+                            <td><input type="number" id="otHours2" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                        <tr>
+                            <td>法定休日労働</td>
+                            <td>&times;1.35</td>
+                            <td><input type="number" id="otHours3" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                        <tr>
+                            <td>月60時間超の時間外</td>
+                            <td>&times;1.50</td>
+                            <td><input type="number" id="otHours4" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                        <tr>
+                            <td>時間外＋深夜</td>
+                            <td>&times;1.50</td>
+                            <td><input type="number" id="otHours5" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                        <tr>
+                            <td>休日＋深夜</td>
+                            <td>&times;1.60</td>
+                            <td><input type="number" id="otHours6" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                        <tr>
+                            <td>月60h超＋深夜</td>
+                            <td>&times;1.75</td>
+                            <td><input type="number" id="otHours7" step="0.25" min="0" placeholder="0"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 有給休暇タブ: 入力カード -->
+        <div class="tab-content" id="tabPaidleave">
+            <div class="card no-print">
+                <h2>有給休暇賃金の計算方式</h2>
+                <p class="section-desc">就業規則で定められた計算方式を選択し、必要な情報を入力してください。</p>
+
+                <div class="method-selector">
+                    <label class="method-option">
+                        <input type="radio" name="plMethod" value="normal" checked onchange="switchPaidLeaveMethod()">
+                        <div>
+                            <div class="method-label">通常の賃金</div>
+                            <div class="method-desc">所定労働時間労働した場合に支払われる通常の賃金</div>
+                        </div>
+                    </label>
+                    <label class="method-option">
+                        <input type="radio" name="plMethod" value="average" onchange="switchPaidLeaveMethod()">
+                        <div>
+                            <div class="method-label">平均賃金</div>
+                            <div class="method-desc">直近3ヶ月の賃金総額から算出（労基法12条）</div>
+                        </div>
+                    </label>
+                    <label class="method-option">
+                        <input type="radio" name="plMethod" value="standard" onchange="switchPaidLeaveMethod()">
+                        <div>
+                            <div class="method-label">標準報酬日額</div>
+                            <div class="method-desc">健康保険の標準報酬月額 &divide; 30（労使協定が必要）</div>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- 通常の賃金: 追加入力 -->
+                <div class="method-fields active" id="methodNormal">
+                    <p class="section-desc">基本情報の賃金形態に基づいて自動計算されます。</p>
+                    <div class="form-grid" id="normalMonthlyFields">
+                        <div class="form-group">
+                            <label for="normalMonthlyDays">月の所定労働日数（日）</label>
+                            <input type="number" id="normalMonthlyDays" placeholder="例: 21" value="21" min="1" max="31">
+                            <span class="hint">当月の所定労働日数</span>
+                        </div>
+                    </div>
+                    <div class="form-grid" id="normalHourlyFields" style="display: none;">
+                        <div class="form-group">
+                            <label for="normalDayHours">その日の所定労働時間</label>
+                            <input type="number" id="normalDayHours" placeholder="例: 8" step="0.25" value="8" min="1" max="24">
+                            <span class="hint">有給取得日の所定労働時間</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 平均賃金: 入力 -->
+                <div class="method-fields" id="methodAverage">
+                    <p class="section-desc">直近3ヶ月の賃金と暦日数・実労働日数を入力してください。最低保障額との比較も自動で行います。</p>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="avg3mWage">直近3ヶ月の賃金総額（円）</label>
+                            <input type="text" id="avg3mWage" class="comma-input" placeholder="例: 750,000" inputmode="numeric">
+                        </div>
+                        <div class="form-group">
+                            <label for="avg3mCalendarDays">直近3ヶ月の暦日数（日）</label>
+                            <input type="number" id="avg3mCalendarDays" placeholder="例: 90" min="1" max="92" value="90">
+                            <span class="hint">例: 1月31日+2月28日+3月31日=90日</span>
+                        </div>
+                        <div class="form-group">
+                            <label for="avg3mWorkDays">直近3ヶ月の実労働日数（日）</label>
+                            <input type="number" id="avg3mWorkDays" placeholder="例: 60" min="1" max="92" value="60">
+                            <span class="hint">最低保障額の算出に使用</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 標準報酬日額: 入力 -->
+                <div class="method-fields" id="methodStandard">
+                    <div class="note" style="margin-top: 0; margin-bottom: 12px;">
+                        <strong>注意：</strong>この方式を採用するには労使協定の締結が必要です。
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="stdMonthlyComp">標準報酬月額（円）</label>
+                            <input type="text" id="stdMonthlyComp" class="comma-input" placeholder="例: 260,000" inputmode="numeric">
+                            <span class="hint">健康保険の標準報酬月額</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 有給取得日数 -->
+                <div style="margin-top: 16px;">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="plDays">有給休暇取得日数（日）</label>
+                            <input type="number" id="plDays" placeholder="例: 5" min="0.5" step="0.5" value="1">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 計算ボタン -->
+        <div class="no-print" style="margin-bottom: 20px;">
+            <button class="btn" onclick="calculate()">計算する</button>
+        </div>
+
+        <!-- 結果カード -->
+        <div id="results">
+            <div class="card">
+                <h2 id="resultTitle">計算結果</h2>
+
+                <div class="summary-cards" id="summaryCards"></div>
+
+                <div id="resultDetail"></div>
+
+                <div class="no-print" style="display: flex; gap: 8px; margin-top: 16px;">
+                    <button class="btn" style="background: #475569; flex: 1;" onclick="exportCSV()">CSV出力</button>
+                    <button class="btn" style="background: #475569; flex: 1;" onclick="printResult()">印刷</button>
+                </div>
+
+                <div class="note" id="resultNote"></div>
+            </div>
+        </div>
+
+        <footer>
+            残業代・有給休暇賃金 計算ツール | 労働基準法に基づく割増賃金・有給休暇賃金の計算
+        </footer>
+    </div>
+
+    <script>
+    // ============================================================
+    // 定数
+    // ============================================================
+    var OVERTIME_CATEGORIES = [
+        { id: 'otHours1', label: '時間外労働（月60h以内）', rate: 1.25 },
+        { id: 'otHours2', label: '深夜労働（単独）', rate: 1.25 },
+        { id: 'otHours3', label: '法定休日労働', rate: 1.35 },
+        { id: 'otHours4', label: '月60時間超の時間外', rate: 1.50 },
+        { id: 'otHours5', label: '時間外＋深夜', rate: 1.50 },
+        { id: 'otHours6', label: '休日＋深夜', rate: 1.60 },
+        { id: 'otHours7', label: '月60h超＋深夜', rate: 1.75 }
+    ];
+
+    var EXCLUSIONS = [
+        { id: 'family',     name: '家族手当' },
+        { id: 'commute',    name: '通勤手当' },
+        { id: 'housing',    name: '住宅手当' },
+        { id: 'separation', name: '別居手当' },
+        { id: 'education',  name: '子女教育手当' },
+        { id: 'temporary',  name: '臨時に支払われた賃金' },
+        { id: 'overmonth',  name: '1か月を超える期間ごとに支払われる賃金' }
+    ];
+
+    var currentTab = 'overtime';
+    var lastResult = null;
+
+    // ============================================================
+    // 初期化
+    // ============================================================
+    (function init() {
+        // カンマ区切り入力サポート
+        document.querySelectorAll('.comma-input').forEach(function(input) {
+            input.addEventListener('input', function() {
+                var raw = this.value.replace(/[^0-9]/g, '');
+                if (raw) {
+                    this.value = Number(raw).toLocaleString();
+                }
+            });
+        });
+
+        // 月平均所定労働時間の自動計算
+        document.getElementById('annualDays').addEventListener('input', updateMonthlyAvgHours);
+        document.getElementById('hoursPerDay').addEventListener('input', updateMonthlyAvgHours);
+
+        // 除外手当リスト生成
+        buildExclusionList();
+
+        // 初期表示
+        switchWageType();
+        updateMonthlyAvgHours();
+        switchPaidLeaveMethod();
+    })();
+
+    // ============================================================
+    // ユーティリティ
+    // ============================================================
+    function parseNum(id) {
+        var el = document.getElementById(id);
+        if (!el) return 0;
+        var raw = el.value.replace(/[^0-9]/g, '');
+        return parseInt(raw, 10) || 0;
+    }
+
+    function parseFloat2(id) {
+        var el = document.getElementById(id);
+        if (!el) return 0;
+        return parseFloat(el.value) || 0;
+    }
+
+    function formatYen(amount) {
+        return Math.floor(amount).toLocaleString() + '円';
+    }
+
+    function formatYen2(amount) {
+        var rounded = Math.floor(amount * 100) / 100;
+        var parts = rounded.toFixed(2).split('.');
+        parts[0] = Number(parts[0]).toLocaleString();
+        return parts[0] + '.' + parts[1] + '円';
+    }
+
+    // ============================================================
+    // UI制御: タブ切替
+    // ============================================================
+    function switchTab(tab) {
+        currentTab = tab;
+        document.querySelectorAll('.tab-btn').forEach(function(btn, i) {
+            btn.classList.toggle('active', (i === 0 && tab === 'overtime') || (i === 1 && tab === 'paidleave'));
+        });
+        document.getElementById('tabOvertime').classList.toggle('active', tab === 'overtime');
+        document.getElementById('tabPaidleave').classList.toggle('active', tab === 'paidleave');
+
+        // 除外手当カードの表示制御
+        updateExclusionVisibility();
+
+        // 結果を非表示
+        document.getElementById('results').style.display = 'none';
+        lastResult = null;
+    }
+
+    // ============================================================
+    // UI制御: 賃金形態切替
+    // ============================================================
+    function switchWageType() {
+        var type = document.getElementById('wageType').value;
+        document.querySelectorAll('.wage-section').forEach(function(el) {
+            el.classList.remove('active');
+        });
+
+        var sectionMap = { monthly: 'wageMonthly', hourly: 'wageHourly', daily: 'wageDaily' };
+        if (sectionMap[type]) {
+            document.getElementById(sectionMap[type]).classList.add('active');
+        }
+
+        // 除外手当カードの表示
+        updateExclusionVisibility();
+
+        // 有給：通常の賃金の追加入力切替
+        updateNormalWageFields();
+    }
+
+    function updateExclusionVisibility() {
+        var type = document.getElementById('wageType').value;
+        var show = (type === 'monthly') && (currentTab === 'overtime');
+        document.getElementById('exclusionCard').style.display = show ? '' : 'none';
+    }
+
+    function updateNormalWageFields() {
+        var type = document.getElementById('wageType').value;
+        document.getElementById('normalMonthlyFields').style.display = (type === 'monthly') ? '' : 'none';
+        document.getElementById('normalHourlyFields').style.display = (type === 'hourly') ? '' : 'none';
+    }
+
+    // ============================================================
+    // UI制御: 有給方式切替
+    // ============================================================
+    function switchPaidLeaveMethod() {
+        var method = document.querySelector('input[name="plMethod"]:checked').value;
+        document.getElementById('methodNormal').classList.toggle('active', method === 'normal');
+        document.getElementById('methodAverage').classList.toggle('active', method === 'average');
+        document.getElementById('methodStandard').classList.toggle('active', method === 'standard');
+    }
+
+    // ============================================================
+    // UI制御: 月平均所定労働時間
+    // ============================================================
+    function updateMonthlyAvgHours() {
+        var days = parseFloat(document.getElementById('annualDays').value) || 0;
+        var hours = parseFloat(document.getElementById('hoursPerDay').value) || 0;
+        var avg = days * hours / 12;
+        document.getElementById('monthlyAvgHours').value =
+            avg > 0 ? avg.toFixed(2) + ' 時間' : '';
+    }
+
+    // ============================================================
+    // 除外手当リスト構築
+    // ============================================================
+    function buildExclusionList() {
+        var list = document.getElementById('exclusionList');
+        EXCLUSIONS.forEach(function(excl) {
+            var li = document.createElement('li');
+            li.className = 'exclusion-item';
+            li.innerHTML =
+                '<input type="checkbox" id="excl_' + excl.id + '" onchange="toggleExclusion(\'' + excl.id + '\')">' +
+                '<label class="excl-label" for="excl_' + excl.id + '">' + excl.name + '</label>' +
+                '<input type="text" class="excl-amount comma-input" id="exclAmt_' + excl.id + '" placeholder="0" inputmode="numeric" disabled>';
+            list.appendChild(li);
+
+            var amtInput = li.querySelector('.excl-amount');
+            amtInput.addEventListener('input', function() {
+                var raw = this.value.replace(/[^0-9]/g, '');
+                if (raw) {
+                    this.value = Number(raw).toLocaleString();
+                }
+                updateExclusionTotal();
+            });
+        });
+    }
+
+    function toggleExclusion(id) {
+        var checked = document.getElementById('excl_' + id).checked;
+        var amtInput = document.getElementById('exclAmt_' + id);
+        amtInput.disabled = !checked;
+        if (!checked) {
+            amtInput.value = '';
+        }
+        updateExclusionTotal();
+    }
+
+    function updateExclusionTotal() {
+        var total = getExclusionTotal();
+        document.getElementById('exclusionTotal').textContent = total.toLocaleString() + '円';
+    }
+
+    function getExclusionTotal() {
+        var total = 0;
+        EXCLUSIONS.forEach(function(excl) {
+            var cb = document.getElementById('excl_' + excl.id);
+            if (cb && cb.checked) {
+                total += parseNum('exclAmt_' + excl.id);
+            }
+        });
+        return total;
+    }
+
+    function getExclusionDetails() {
+        var details = [];
+        EXCLUSIONS.forEach(function(excl) {
+            var cb = document.getElementById('excl_' + excl.id);
+            if (cb && cb.checked) {
+                var amt = parseNum('exclAmt_' + excl.id);
+                if (amt > 0) {
+                    details.push({ name: excl.name, amount: amt });
+                }
+            }
+        });
+        return details;
+    }
+
+    // ============================================================
+    // 計算ロジック: 基礎時給算出
+    // ============================================================
+    function calcHourlyRate() {
+        var type = document.getElementById('wageType').value;
+
+        if (type === 'hourly') {
+            return parseNum('hourlyWage');
+        }
+
+        if (type === 'daily') {
+            var daily = parseNum('dailyWage');
+            var hours = parseFloat2('dailyHoursPerDay');
+            if (hours <= 0) return 0;
+            return daily / hours;
+        }
+
+        if (type === 'monthly') {
+            var monthly = parseNum('monthlyWage');
+            var exclTotal = getExclusionTotal();
+            var annualDays = parseFloat2('annualDays');
+            var hoursPerDay = parseFloat2('hoursPerDay');
+            var monthlyHours = annualDays * hoursPerDay / 12;
+            if (monthlyHours <= 0) return 0;
+            return (monthly - exclTotal) / monthlyHours;
+        }
+
+        return 0;
+    }
+
+    // ============================================================
+    // 計算ロジック: 残業代計算
+    // ============================================================
+    function calcOvertimePay() {
+        var type = document.getElementById('wageType').value;
+
+        // バリデーション
+        if (type === 'monthly') {
+            if (!parseNum('monthlyWage')) { alert('月給を入力してください。'); return null; }
+            if (parseFloat2('annualDays') <= 0) { alert('年間所定労働日数を入力してください。'); return null; }
+            if (parseFloat2('hoursPerDay') <= 0) { alert('1日の所定労働時間を入力してください。'); return null; }
+        } else if (type === 'hourly') {
+            if (!parseNum('hourlyWage')) { alert('時給を入力してください。'); return null; }
+        } else if (type === 'daily') {
+            if (!parseNum('dailyWage')) { alert('日給を入力してください。'); return null; }
+            if (parseFloat2('dailyHoursPerDay') <= 0) { alert('1日の所定労働時間を入力してください。'); return null; }
+        }
+
+        var baseRate = calcHourlyRate();
+        if (baseRate <= 0) { alert('基礎時給を算出できません。入力内容を確認してください。'); return null; }
+
+        // 各区分を計算
+        var items = [];
+        var totalPay = 0;
+        var totalHours = 0;
+        var hasAny = false;
+
+        OVERTIME_CATEGORIES.forEach(function(cat) {
+            var hours = parseFloat2(cat.id);
+            if (hours > 0) {
+                var pay = baseRate * cat.rate * hours;
+                items.push({
+                    label: cat.label,
+                    rate: cat.rate,
+                    hours: hours,
+                    pay: pay
+                });
+                totalPay += pay;
+                totalHours += hours;
+                hasAny = true;
+            }
+        });
+
+        if (!hasAny) {
+            alert('少なくとも1つの残業区分に時間を入力してください。');
+            return null;
+        }
+
+        return {
+            wageType: type,
+            baseRate: baseRate,
+            exclusionTotal: (type === 'monthly') ? getExclusionTotal() : 0,
+            exclusionDetails: (type === 'monthly') ? getExclusionDetails() : [],
+            items: items,
+            totalPay: totalPay,
+            totalHours: totalHours
+        };
+    }
+
+    // ============================================================
+    // 計算ロジック: 有給 - 通常の賃金
+    // ============================================================
+    function calcNormalWage() {
+        var type = document.getElementById('wageType').value;
+
+        if (type === 'monthly') {
+            var monthly = parseNum('monthlyWage');
+            var days = parseFloat2('normalMonthlyDays');
+            if (!monthly) { alert('月給を入力してください。'); return null; }
+            if (days <= 0) { alert('月の所定労働日数を入力してください。'); return null; }
+            return {
+                dailyAmount: monthly / days,
+                formula: formatYen(monthly) + ' ÷ ' + days + '日',
+                detail: '月給 ÷ 月所定労働日数'
+            };
+        }
+
+        if (type === 'hourly') {
+            var hourly = parseNum('hourlyWage');
+            var dayHours = parseFloat2('normalDayHours');
+            if (!hourly) { alert('時給を入力してください。'); return null; }
+            if (dayHours <= 0) { alert('その日の所定労働時間を入力してください。'); return null; }
+            return {
+                dailyAmount: hourly * dayHours,
+                formula: formatYen(hourly) + ' × ' + dayHours + '時間',
+                detail: '時給 × その日の所定労働時間'
+            };
+        }
+
+        if (type === 'daily') {
+            var daily = parseNum('dailyWage');
+            if (!daily) { alert('日給を入力してください。'); return null; }
+            return {
+                dailyAmount: daily,
+                formula: formatYen(daily),
+                detail: '日給がそのまま1日分'
+            };
+        }
+
+        return null;
+    }
+
+    // ============================================================
+    // 計算ロジック: 有給 - 平均賃金
+    // ============================================================
+    function calcAverageWage() {
+        var totalWage = parseNum('avg3mWage');
+        var calendarDays = parseFloat2('avg3mCalendarDays');
+        var workDays = parseFloat2('avg3mWorkDays');
+
+        if (!totalWage) { alert('直近3ヶ月の賃金総額を入力してください。'); return null; }
+        if (calendarDays <= 0) { alert('直近3ヶ月の暦日数を入力してください。'); return null; }
+        if (workDays <= 0) { alert('直近3ヶ月の実労働日数を入力してください。'); return null; }
+
+        var principle = totalWage / calendarDays;
+        var minimum = totalWage / workDays * 0.6;
+        var adopted = Math.max(principle, minimum);
+
+        return {
+            dailyAmount: adopted,
+            principle: principle,
+            minimum: minimum,
+            adopted: adopted,
+            usedMinimum: minimum > principle,
+            totalWage: totalWage,
+            calendarDays: calendarDays,
+            workDays: workDays
+        };
+    }
+
+    // ============================================================
+    // 計算ロジック: 有給 - 標準報酬日額
+    // ============================================================
+    function calcStandardDaily() {
+        var monthly = parseNum('stdMonthlyComp');
+        if (!monthly) { alert('標準報酬月額を入力してください。'); return null; }
+
+        var daily = monthly / 30;
+        return {
+            dailyAmount: daily,
+            monthlyComp: monthly,
+            formula: formatYen(monthly) + ' ÷ 30'
+        };
+    }
+
+    // ============================================================
+    // メインディスパッチャー
+    // ============================================================
+    function calculate() {
+        if (currentTab === 'overtime') {
+            var result = calcOvertimePay();
+            if (result) {
+                lastResult = { type: 'overtime', data: result };
+                renderOvertimeResults(result);
+            }
+        } else {
+            var plDays = parseFloat2('plDays');
+            if (plDays <= 0) { alert('有給休暇取得日数を入力してください。'); return; }
+
+            var method = document.querySelector('input[name="plMethod"]:checked').value;
+            var wageType = document.getElementById('wageType').value;
+
+            // 選択された方式の計算
+            var selected = null;
+            if (method === 'normal') {
+                selected = calcNormalWage();
+            } else if (method === 'average') {
+                selected = calcAverageWage();
+            } else if (method === 'standard') {
+                selected = calcStandardDaily();
+            }
+            if (!selected) return;
+
+            // 全3方式の計算（比較用・エラーは無視）
+            var comparison = [];
+
+            // 通常の賃金
+            try {
+                var n = calcNormalWageQuiet();
+                if (n) comparison.push({ method: '通常の賃金', dailyAmount: n.dailyAmount, selected: method === 'normal' });
+            } catch (e) {}
+
+            // 平均賃金
+            try {
+                var a = calcAverageWageQuiet();
+                if (a) comparison.push({ method: '平均賃金', dailyAmount: a.dailyAmount, selected: method === 'average' });
+            } catch (e) {}
+
+            // 標準報酬日額
+            try {
+                var s = calcStandardDailyQuiet();
+                if (s) comparison.push({ method: '標準報酬日額', dailyAmount: s.dailyAmount, selected: method === 'standard' });
+            } catch (e) {}
+
+            lastResult = {
+                type: 'paidleave',
+                data: {
+                    method: method,
+                    wageType: wageType,
+                    selected: selected,
+                    plDays: plDays,
+                    totalAmount: selected.dailyAmount * plDays,
+                    comparison: comparison
+                }
+            };
+
+            renderPaidLeaveResults(lastResult.data);
+        }
+    }
+
+    // ============================================================
+    // バリデーションなし版（比較用）
+    // ============================================================
+    function calcNormalWageQuiet() {
+        var type = document.getElementById('wageType').value;
+        if (type === 'monthly') {
+            var monthly = parseNum('monthlyWage');
+            var days = parseFloat2('normalMonthlyDays');
+            if (!monthly || days <= 0) return null;
+            return { dailyAmount: monthly / days };
+        }
+        if (type === 'hourly') {
+            var hourly = parseNum('hourlyWage');
+            var dayHours = parseFloat2('normalDayHours');
+            if (!hourly || dayHours <= 0) return null;
+            return { dailyAmount: hourly * dayHours };
+        }
+        if (type === 'daily') {
+            var daily = parseNum('dailyWage');
+            if (!daily) return null;
+            return { dailyAmount: daily };
+        }
+        return null;
+    }
+
+    function calcAverageWageQuiet() {
+        var totalWage = parseNum('avg3mWage');
+        var calendarDays = parseFloat2('avg3mCalendarDays');
+        var workDays = parseFloat2('avg3mWorkDays');
+        if (!totalWage || calendarDays <= 0 || workDays <= 0) return null;
+        var principle = totalWage / calendarDays;
+        var minimum = totalWage / workDays * 0.6;
+        return { dailyAmount: Math.max(principle, minimum) };
+    }
+
+    function calcStandardDailyQuiet() {
+        var monthly = parseNum('stdMonthlyComp');
+        if (!monthly) return null;
+        return { dailyAmount: monthly / 30 };
+    }
+
+    // ============================================================
+    // 結果描画: 残業代
+    // ============================================================
+    function renderOvertimeResults(r) {
+        document.getElementById('results').style.display = 'block';
+        document.getElementById('resultTitle').textContent = '残業代 計算結果';
+
+        // サマリーカード
+        var cardsEl = document.getElementById('summaryCards');
+        cardsEl.innerHTML =
+            '<div class="summary-card">' +
+                '<div class="label">基礎時給</div>' +
+                '<div class="value">' + formatYen2(r.baseRate) + '</div>' +
+            '</div>' +
+            '<div class="summary-card">' +
+                '<div class="label">残業時間合計</div>' +
+                '<div class="value">' + r.totalHours + '時間</div>' +
+            '</div>' +
+            '<div class="summary-card highlight">' +
+                '<div class="label">残業代合計</div>' +
+                '<div class="value">' + formatYen(r.totalPay) + '</div>' +
+            '</div>';
+
+        // 明細テーブル
+        var detail = document.getElementById('resultDetail');
+        var html = '<table class="result-table"><thead><tr>' +
+            '<th>項目</th><th>金額・数値</th>' +
+            '</tr></thead><tbody>';
+
+        // 基礎時給の算出過程
+        html += sectionRow('基礎時給の算出');
+        var typeLabel = { monthly: '月給制', hourly: '時給制', daily: '日給制' }[r.wageType];
+        html += detailRow('賃金形態', typeLabel);
+
+        if (r.wageType === 'monthly') {
+            var monthly = parseNum('monthlyWage');
+            var annualDays = parseFloat2('annualDays');
+            var hoursPerDay = parseFloat2('hoursPerDay');
+            var monthlyHours = annualDays * hoursPerDay / 12;
+            html += detailRow('月給', formatYen(monthly));
+            if (r.exclusionTotal > 0) {
+                r.exclusionDetails.forEach(function(e) {
+                    html += detailRow('　除外: ' + e.name, '−' + formatYen(e.amount));
+                });
+                html += detailRow('除外手当合計', '−' + formatYen(r.exclusionTotal));
+                html += detailRow('対象賃金額', formatYen(monthly - r.exclusionTotal));
+            }
+            html += detailRow('月平均所定労働時間', monthlyHours.toFixed(2) + ' 時間');
+            html += detailRow('計算式', formatYen(monthly - r.exclusionTotal) + ' ÷ ' + monthlyHours.toFixed(2) + '時間');
+        } else if (r.wageType === 'hourly') {
+            html += detailRow('時給', formatYen(parseNum('hourlyWage')));
+        } else if (r.wageType === 'daily') {
+            var daily = parseNum('dailyWage');
+            var hours = parseFloat2('dailyHoursPerDay');
+            html += detailRow('日給', formatYen(daily));
+            html += detailRow('1日の所定労働時間', hours + ' 時間');
+            html += detailRow('計算式', formatYen(daily) + ' ÷ ' + hours + '時間');
+        }
+        html += detailRow('基礎時給', formatYen2(r.baseRate));
+
+        // 割増賃金の明細
+        html += sectionRow('割増賃金の明細');
+        r.items.forEach(function(item) {
+            html += '<tr>' +
+                '<td>' + item.label + '<br><span style="font-size:0.8rem;color:var(--text-light);">' +
+                formatYen2(r.baseRate) + ' × ' + item.rate + ' × ' + item.hours + 'h</span></td>' +
+                '<td>' + formatYen(item.pay) + '</td></tr>';
+        });
+
+        // 合計
+        html += '<tr class="total"><td>残業代合計（' + r.totalHours + '時間）</td><td>' + formatYen(r.totalPay) + '</td></tr>';
+
+        html += '</tbody></table>';
+        detail.innerHTML = html;
+
+        // 注意事項
+        document.getElementById('resultNote').innerHTML =
+            '<strong>注意事項：</strong><br>' +
+            '・割増率は労働基準法第37条に基づく法定最低率です。就業規則等でこれを上回る率が定められている場合はそちらが適用されます。<br>' +
+            '・月60時間超の割増率（50%）は、2023年4月より中小企業にも適用されています。<br>' +
+            '・法定休日労働には時間外労働の概念が適用されないため、休日労働が8時間を超えても割増率は1.35のままです（深夜に及ぶ場合は1.60）。<br>' +
+            '・本ツールの計算結果は参考値です。実際の適用については管轄の労働基準監督署にご確認ください。';
+
+        document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // ============================================================
+    // 結果描画: 有給休暇賃金
+    // ============================================================
+    function renderPaidLeaveResults(r) {
+        document.getElementById('results').style.display = 'block';
+        document.getElementById('resultTitle').textContent = '有給休暇賃金 計算結果';
+
+        var methodLabel = { normal: '通常の賃金', average: '平均賃金', standard: '標準報酬日額' }[r.method];
+
+        // サマリーカード
+        var cardsEl = document.getElementById('summaryCards');
+        cardsEl.innerHTML =
+            '<div class="summary-card">' +
+                '<div class="label">1日あたり金額</div>' +
+                '<div class="value">' + formatYen2(r.selected.dailyAmount) + '</div>' +
+            '</div>' +
+            '<div class="summary-card">' +
+                '<div class="label">取得日数</div>' +
+                '<div class="value">' + r.plDays + '日</div>' +
+            '</div>' +
+            '<div class="summary-card highlight">' +
+                '<div class="label">有給休暇賃金合計</div>' +
+                '<div class="value">' + formatYen(r.totalAmount) + '</div>' +
+            '</div>';
+
+        // 明細
+        var detail = document.getElementById('resultDetail');
+        var html = '';
+
+        // 選択方式の計算明細
+        html += '<table class="result-table"><thead><tr><th>項目</th><th>金額・数値</th></tr></thead><tbody>';
+        html += sectionRow(methodLabel + 'による算出');
+
+        var wageTypeLabel = { monthly: '月給制', hourly: '時給制', daily: '日給制' }[r.wageType];
+        html += detailRow('賃金形態', wageTypeLabel);
+
+        if (r.method === 'normal') {
+            html += detailRow('計算方法', r.selected.detail);
+            html += detailRow('計算式', r.selected.formula);
+            html += detailRow('1日あたり金額', formatYen2(r.selected.dailyAmount));
+        } else if (r.method === 'average') {
+            var s = r.selected;
+            html += detailRow('3ヶ月賃金総額', formatYen(s.totalWage));
+            html += detailRow('暦日数', s.calendarDays + '日');
+            html += detailRow('実労働日数', s.workDays + '日');
+            html += detailRow('原則額（総額÷暦日数）', formatYen2(s.principle));
+            html += detailRow('最低保障額（総額÷実労働日数×60%）', formatYen2(s.minimum));
+            html += detailRow('採用額', formatYen2(s.adopted) + (s.usedMinimum ? '（最低保障額を適用）' : '（原則額を適用）'));
+        } else if (r.method === 'standard') {
+            html += detailRow('標準報酬月額', formatYen(r.selected.monthlyComp));
+            html += detailRow('計算式', r.selected.formula);
+            html += detailRow('標準報酬日額', formatYen2(r.selected.dailyAmount));
+        }
+
+        html += detailRow('取得日数', r.plDays + '日');
+        html += '<tr class="total"><td>有給休暇賃金合計</td><td>' + formatYen(r.totalAmount) + '</td></tr>';
+        html += '</tbody></table>';
+
+        // 3方式の比較テーブル
+        if (r.comparison.length > 1) {
+            html += '<h3 style="font-size:1rem; color:var(--primary); margin: 20px 0 12px;">3方式の比較</h3>';
+            html += '<table class="comparison-table"><thead><tr>' +
+                '<th style="text-align:left;">計算方式</th><th>1日あたり</th><th>' + r.plDays + '日分</th>' +
+                '</tr></thead><tbody>';
+            r.comparison.forEach(function(c) {
+                var cls = c.selected ? ' class="selected"' : '';
+                html += '<tr>' +
+                    '<td class="method-name">' + c.method + (c.selected ? ' (選択中)' : '') + '</td>' +
+                    '<td' + cls + '>' + formatYen2(c.dailyAmount) + '</td>' +
+                    '<td' + cls + '>' + formatYen(c.dailyAmount * r.plDays) + '</td>' +
+                    '</tr>';
+            });
+            html += '</tbody></table>';
+        }
+
+        detail.innerHTML = html;
+
+        // 注意事項
+        document.getElementById('resultNote').innerHTML =
+            '<strong>注意事項：</strong><br>' +
+            '・有給休暇中の賃金の計算方法は就業規則等で定めておく必要があります（労基法39条9項）。<br>' +
+            '・「標準報酬日額」方式を採用する場合は、労使協定の締結が必要です。<br>' +
+            '・「平均賃金」の算定期間に、業務上負傷・疾病の療養期間、産前産後休業期間、使用者の責による休業期間、育児・介護休業期間、試用期間がある場合は、その日数と賃金を控除して計算します。<br>' +
+            '・半日単位・時間単位の有給休暇については、労使協定や就業規則の定めに従ってください。<br>' +
+            '・本ツールの計算結果は参考値です。実際の適用については社会保険労務士等の専門家にご確認ください。';
+
+        document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // ============================================================
+    // テーブルヘルパー
+    // ============================================================
+    function detailRow(label, value) {
+        return '<tr><td>' + label + '</td><td>' + value + '</td></tr>';
+    }
+
+    function sectionRow(label) {
+        return '<tr class="section-header"><td colspan="2">' + label + '</td></tr>';
+    }
+
+    // ============================================================
+    // CSV出力
+    // ============================================================
+    function exportCSV() {
+        if (!lastResult) {
+            alert('先に計算を実行してください。');
+            return;
+        }
+
+        var rows = [['項目', '値']];
+
+        if (lastResult.type === 'overtime') {
+            var r = lastResult.data;
+            var typeLabel = { monthly: '月給制', hourly: '時給制', daily: '日給制' }[r.wageType];
+            rows.push(['計算種別', '残業代計算']);
+            rows.push(['賃金形態', typeLabel]);
+            rows.push(['基礎時給', formatYen2(r.baseRate)]);
+            if (r.exclusionTotal > 0) {
+                rows.push(['除外手当合計', formatYen(r.exclusionTotal)]);
+            }
+            rows.push(['']);
+            rows.push(['--- 割増賃金明細 ---', '']);
+            r.items.forEach(function(item) {
+                rows.push([item.label + '（×' + item.rate + ' / ' + item.hours + 'h）', formatYen(item.pay)]);
+            });
+            rows.push(['']);
+            rows.push(['残業時間合計', r.totalHours + '時間']);
+            rows.push(['残業代合計', formatYen(r.totalPay)]);
+
+        } else if (lastResult.type === 'paidleave') {
+            var r = lastResult.data;
+            var methodLabel = { normal: '通常の賃金', average: '平均賃金', standard: '標準報酬日額' }[r.method];
+            var typeLabel = { monthly: '月給制', hourly: '時給制', daily: '日給制' }[r.wageType];
+            rows.push(['計算種別', '有給休暇賃金計算']);
+            rows.push(['計算方式', methodLabel]);
+            rows.push(['賃金形態', typeLabel]);
+            rows.push(['1日あたり金額', formatYen2(r.selected.dailyAmount)]);
+            rows.push(['取得日数', r.plDays + '日']);
+            rows.push(['有給休暇賃金合計', formatYen(r.totalAmount)]);
+
+            if (r.comparison.length > 1) {
+                rows.push(['']);
+                rows.push(['--- 3方式比較 ---', '']);
+                r.comparison.forEach(function(c) {
+                    rows.push([c.method, formatYen2(c.dailyAmount) + '/日 → ' + formatYen(c.dailyAmount * r.plDays)]);
+                });
+            }
+        }
+
+        var bom = '\uFEFF';
+        var csv = bom + rows.map(function(row) { return row.join(','); }).join('\n');
+        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        var prefix = lastResult.type === 'overtime' ? '残業代計算' : '有給休暇賃金計算';
+        a.download = prefix + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // ============================================================
+    // 印刷
+    // ============================================================
+    function printResult() {
+        if (!lastResult) {
+            alert('先に計算を実行してください。');
+            return;
+        }
+        window.print();
+    }
+    </script>
+</body>
+</html>
